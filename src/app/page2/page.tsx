@@ -1,0 +1,159 @@
+'use client';
+
+import { useState, useEffect, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
+import TicketCard from '@/components/TicketCard';
+import CountdownTimer from '@/components/CountdownTimer';
+
+interface User {
+  id: number;
+  username: string;
+}
+
+interface Ticket {
+  id: number;
+  title: string;
+  description: string;
+  status: string;
+  priority: string;
+  created_at: string;
+}
+
+export default function Page2() {
+  const [user, setUser] = useState<User | null>(null);
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [ticketsLoading, setTicketsLoading] = useState(false);
+  const [showUnauthorizedMessage, setShowUnauthorizedMessage] = useState(false);
+  const router = useRouter();
+
+  const checkAuth = useCallback(async () => {
+    try {
+      const response = await fetch('/api/auth/verify');
+      if (response.ok) {
+        const data = await response.json();
+        setUser(data.user);
+      } else {
+        router.push('/login');
+      }
+    } catch (error) {
+      console.error('Auth check failed:', error);
+      router.push('/login');
+    } finally {
+      setLoading(false);
+    }
+  }, [router]);
+
+  useEffect(() => {
+    checkAuth();
+  }, [checkAuth]);
+
+  const loadTickets = async () => {
+    setTicketsLoading(true);
+    try {
+      const response = await fetch('/api/tickets');
+      if (response.ok) {
+        const data = await response.json();
+        setTickets(data.tickets);
+      } else if (response.status === 401) {
+        // Unauthorized - show countdown and logout
+        setShowUnauthorizedMessage(true);
+      } else {
+        console.error('Failed to load tickets');
+      }
+    } catch (error) {
+      console.error('Error loading tickets:', error);
+    } finally {
+      setTicketsLoading(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      router.push('/login');
+    } catch (error) {
+      console.error('Logout failed:', error);
+    }
+  };
+
+  const handleUnauthorizedTimeout = () => {
+    handleLogout();
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-xl">Loading...</div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return null; // Will redirect to login
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50 py-8 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-4xl mx-auto">
+        {/* Header */}
+        <div className="bg-white rounded-lg shadow-sm p-6 mb-6">
+          <div className="flex justify-between items-center">
+            <div>
+              <h1 className="text-2xl font-bold text-gray-900">Page 2 - Request Validation</h1>
+              <p className="text-gray-600 mt-1">Welcome, {user.username}!</p>
+            </div>
+            <button
+              onClick={handleLogout}
+              className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-md"
+            >
+              Logout
+            </button>
+          </div>
+        </div>
+
+        {/* Unauthorized message */}
+        {showUnauthorizedMessage && (
+          <CountdownTimer
+            seconds={10}
+            onComplete={handleUnauthorizedTimeout}
+            message="You are not authorized! Logging you out automatically in ... seconds"
+          />
+        )}
+
+        {/* Navigation */}
+        <div className="bg-white rounded-lg shadow-sm p-4 mb-6">
+          <div className="flex flex-wrap space-x-4 text-sm">
+            <a href="/page1" className="text-gray-600 hover:text-indigo-600">Page 1 (No Detection)</a>
+            <span className="font-medium text-indigo-600">Page 2 (Current)</span>
+            <a href="/page3" className="text-gray-600 hover:text-indigo-600">Page 3 (LocalStorage)</a>
+            <a href="/page4" className="text-gray-600 hover:text-indigo-600">Page 4 (Broadcast API)</a>
+          </div>
+        </div>
+
+        {/* Load tickets section */}
+        <div className="bg-white rounded-lg shadow-sm p-6 mb-6">
+          <button
+            onClick={loadTickets}
+            disabled={ticketsLoading || showUnauthorizedMessage}
+            className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-md disabled:opacity-50"
+          >
+            {ticketsLoading ? 'Loading...' : 'Load My Tickets'}
+          </button>
+        </div>
+
+        {/* Tickets */}
+        {tickets.length > 0 && (
+          <div>
+            <h2 className="text-xl font-semibold text-gray-900 mb-4">Your Tickets</h2>
+            <div className="space-y-4">
+              {tickets.map((ticket) => (
+                <TicketCard key={ticket.id} ticket={ticket} />
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
